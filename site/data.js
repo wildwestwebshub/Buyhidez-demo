@@ -354,6 +354,18 @@
     messages() { if (ADMIN()) { const m = window.BH_ADMIN.messages; snap.m = snap.m || index(m); return m; } const m = read(K_MSGS); return m || clone(DEMO_MSGS); },
     saveMessages(m) { if (ADMIN()) { window.BH_ADMIN.messages = m; return syncList("m", "/api/admin/messages", m); } return write(K_MSGS, m); },
     addMessage(m) { if (LIVE()) { post("/api/message", m).catch(() => {}); return true; } const all = this.messages(); all.unshift({ id: "m" + Date.now(), date: this.today(), status: "New", ...m }); return this.saveMessages(all); },
+    /* Stock counts per size and color (Kate, Dec 11). Kept apart from settings: { pid: { "size|color": n } }.
+       A blank count means "not tracked" and the item behaves as before. At 0 it stays buyable as a special order. */
+    stockKey(size, color) { return String(size || "") + "|" + String(color || ""); },
+    stock() { if (LIVE()) return window.BH_LIVE.stock || {}; return read("bh-stock-v1") || {}; },
+    stockOf(pid, size, color) { const v = ((this.stock()[pid]) || {})[this.stockKey(size, color)]; return typeof v === "number" ? v : null; },
+    stockNote(n, qty) { if (n === null) return ""; if (n <= 0) return "Sold out: special order, allow 2 weeks"; if (qty > n) return `Only ${n} in stock: ${qty - n} special order, allow 2 weeks`; return ""; },
+    saveStock(set) {
+      if (ADMIN()) return post("/api/admin/stock", { set }).then(j => { window.BH_LIVE = { ...(window.BH_LIVE || {}), stock: j.stock }; return j.stock; });
+      const st = read("bh-stock-v1") || {};
+      for (const [pid, k, v] of set) { st[pid] = st[pid] || {}; if (v === null) delete st[pid][k]; else st[pid][k] = v; if (!Object.keys(st[pid]).length) delete st[pid]; }
+      write("bh-stock-v1", st); return Promise.resolve(st);
+    },
     today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; },
     itemsTotal(o) { return o.items.reduce((t, i) => t + i.unit * i.qty, 0); },
     /* team rider commission: % of product sales after the code's discount, not shipping */

@@ -102,18 +102,26 @@ function sampleData(D) {
   const messages = QUESTIONS.map((t, i) => { const c = customers[(i * 7 + 2) % customers.length];
     return { id: "m-demo-q" + i, type: "Question", date: dayStr(i * 3), status: i > 2 ? "Done" : "New", name: c.name, email: c.email, phone: c.phone, text: t }; })
     .concat([0, 1, 2].map(i => { const c = customers[(i * 5 + 4) % customers.length]; return { id: "m-demo-s" + i, type: "Sign-up", date: dayStr(i * 6 + 1), status: "New", name: c.name, email: c.email, phone: "", text: "" }; }));
-  return { orders, customers, giftcards, messages, counter: n };
+  // sample stock counts for the Stock tab: solid-color masks and socks, a few at 0 so "special order" shows
+  const stock = {};
+  for (const p of products.filter(p => ["masks", "socks", "ice", "neck"].includes(p.cat) && (p.sizes || []).length && !/custom|print/i.test(p.name)).slice(0, 8)) {
+    const colors = (p.colors || []).slice(1, 5).map(optName); if (!colors.length) colors.push("");
+    stock[p.id] = {};
+    for (const sz of p.sizes.slice(0, 5)) for (const col of colors) { const v = Math.floor(R() * 10) - 1; stock[p.id][optName(sz) + "|" + col] = Math.max(0, v); }
+  }
+  return { orders, customers, giftcards, messages, stock, counter: n };
 }
 
 export async function resetDemo(env, D) {
   for (const s of SCHEMA) await env.DB.prepare(s).run();
-  const { orders, customers, giftcards, messages, counter } = sampleData(D);
+  const { orders, customers, giftcards, messages, stock, counter } = sampleData(D);
   const st = ["kv", "orders", "messages", "giftcards", "customers", "counters"].map(t => env.DB.prepare("DELETE FROM " + t));
   st.push(env.DB.prepare("INSERT INTO counters (k,n) VALUES ('order', ?)").bind(counter));
   for (const o of orders) st.push(env.DB.prepare("INSERT INTO orders (id,created,status,email,pay_ref,data) VALUES (?,?,?,?,?,?)").bind(o.id, o.date, o.status, o.customer.email, o.payRef, JSON.stringify(o)));
   for (const c of customers) st.push(env.DB.prepare("INSERT INTO customers (email,name,phone,marketing,data) VALUES (?,?,?,?,?)").bind(c.email, c.name, c.phone, c.marketing ? 1 : 0, "{}"));
   for (const g of giftcards) st.push(env.DB.prepare("INSERT INTO giftcards (code,balance,original,order_id,created,data) VALUES (?,?,?,?,?,?)").bind(g.code, g.balance, g.original, g.order_id, g.created, JSON.stringify(g.data)));
   for (const m of messages) st.push(env.DB.prepare("INSERT INTO messages (id,created,data) VALUES (?,?,?)").bind(m.id, m.date, JSON.stringify(m)));
+  st.push(env.DB.prepare("INSERT INTO kv (k,v,updated) VALUES ('stock', ?, ?)").bind(JSON.stringify(stock), new Date().toISOString()));
   st.push(env.DB.prepare("INSERT INTO kv (k,v,updated) VALUES ('demo:reset', ?, ?)").bind(JSON.stringify(new Date().toISOString()), new Date().toISOString()));
   await env.DB.batch(st);
   return { orders: orders.length, customers: customers.length };

@@ -28,6 +28,16 @@ function merged(s) {
   return { ...DEFAULTS, ...s, shipping: { ...DEFAULTS.shipping, ...(s.shipping || {}) }, content: { ...DEFAULTS.content, ...(s.content || {}) } };
 }
 async function settings(env) { return merged(await kvGet(env, "settings")); }
+// Stock counts per size and color (Kate, Dec 11): kv "stock" = { pid: { "size|color": n } }. No count = not tracked.
+const stockKey = i => String(i.size || "") + "|" + String(i.color || "");
+const STOCK_NOTE = /^(Sold out: special order|Only \d+ in stock:)/;
+const stockNote = (n, qty) => typeof n !== "number" ? "" : n <= 0 ? "Sold out: special order, allow 2 weeks" : qty > n ? `Only ${n} in stock: ${qty - n} special order, allow 2 weeks` : "";
+async function takeStock(env, items) {
+  const st = await kvGet(env, "stock"); if (!st) return;
+  let changed = false;
+  for (const i of items) { const m = st[i.pid], k = stockKey(i); if (m && typeof m[k] === "number") { m[k] = Math.max(0, m[k] - i.qty); changed = true; } }
+  if (changed) await kvPut(env, "stock", st);
+}
 async function nextOrderId(env) {
   const r = await env.DB.prepare("UPDATE counters SET n = n + 1 WHERE k='order' RETURNING n").first();
   return "DBH-" + r.n;
@@ -215,6 +225,8 @@ async function labelApi(env, action, body) {
 async function buildOrder(env, body) {
   const D = await settings(env);
   const items = priceItems(D, body.items);
+  const st = (await kvGet(env, "stock")) || {};
+  for (const i of items) { i.details = i.details.filter(d => !STOCK_NOTE.test(d)); const n = stockNote((st[i.pid] || {})[stockKey(i)], i.qty); if (n && !i.gift) i.details.push(n); }
   const c = body.customer || {};
   const to = { name: clip(c.name, 100), street1: clip(c.street1, 200), street2: clip(c.street2, 200), city: clip(c.city, 100), state: clip(c.state, 60), zip: clip(c.zip, 20), country: clip(c.country || "US", 2).toUpperCase() };
   if (!to.name || !/.+@.+\..+/.test(c.email || "") || String(c.phone || "").replace(/\D/g, "").length < 10) throw new Error("Add your name, a valid email and a phone number with area code.");
@@ -254,6 +266,7 @@ async function finalize(env, id, payRef, paidBy) {
     codes.push({ code, amount: i.unit });
   }
   if (codes.length) o.giftCodes = codes;
+  try { await takeStock(env, o.items); } catch (e) {}
   if (o.gift) await env.DB.prepare("UPDATE giftcards SET balance = MAX(0, balance - ?) WHERE code=?").bind(o.gift.amount, o.gift.code).run();
   await env.DB.prepare("INSERT OR REPLACE INTO orders (id,created,status,email,pay_ref,data) VALUES (?,?,?,?,?,?)").bind(id, o.date, o.status, o.customer.email.toLowerCase(), payRef, JSON.stringify(o)).run();
   await env.DB.prepare("INSERT INTO customers (email,name,phone,marketing,data) VALUES (?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name, phone=excluded.phone, marketing=MAX(customers.marketing, excluded.marketing)")
@@ -363,7 +376,7 @@ async function api(req, env, url) {
   try {
     if (path === "/api/live.js") {
       const s = await kvGet(env, "settings");
-      return js(`window.BH_LIVE=${JSON.stringify({ settings: s, pay: { stripe: true, paypal: "" }, demo: true, shippo: !!env.SHIPPO_API_KEY })};`);
+      return js(`window.BH_LIVE=${JSON.stringify({ settings: s, stock: (await kvGet(env, "stock")) || {}, pay: { stripe: true, paypal: "" }, demo: true, shippo: !!env.SHIPPO_API_KEY })};`);
     }
     if (path === "/api/rates" && method === "POST") {
       const D = await settings(env), items = priceItems(D, body.items), c = body.to || {};
@@ -457,6 +470,16 @@ async function api(req, env, url) {
         const g = await env.DB.prepare("SELECT code,balance,original,order_id,created FROM giftcards ORDER BY created DESC").all();
         const ctr = await env.DB.prepare("SELECT n FROM counters WHERE k='order'").first();
         return js(`window.BH_ADMIN=${JSON.stringify({ counter: ctr ? ctr.n : 0, orders: o.results.map(r => JSON.parse(r.data)), messages: m.results.map(r => JSON.parse(r.data)), giftcards: g.results })};`);
+      }
+      if (path === "/api/admin/stock" && method === "POST") {
+        const st = (await kvGet(env, "stock")) || {};
+        for (const [pid, k, v] of (Array.isArray(body.set) ? body.set : []).slice(0, 2000)) {
+          if (typeof pid !== "string" || typeof k !== "string") continue;
+          st[pid] = st[pid] || {};
+          if (v === null || v === "" || !isFinite(Number(v))) delete st[pid][k]; else st[pid][k] = Math.max(0, Math.round(Number(v)));
+          if (!Object.keys(st[pid]).length) delete st[pid];
+        }
+        await kvPut(env, "stock", st); return json({ ok: true, stock: st });
       }
       if (path === "/api/admin/settings" && method === "PUT") { await kvPut(env, "settings", body); return json({ ok: true }); }
       if (path === "/api/admin/orders" && method === "POST") {

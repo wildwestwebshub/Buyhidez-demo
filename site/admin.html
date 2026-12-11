@@ -67,6 +67,18 @@ h1{font-size:1.8rem;margin-bottom:.3rem}
 
 /* editors */
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem}
+.stk{margin:.5rem 0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.stk>summary{cursor:pointer;padding:.7rem .9rem;font-weight:700}
+.stk>summary small{font-weight:400;color:var(--muted);margin-left:.4rem}
+.stkwrap{overflow-x:auto;padding:0 .9rem .9rem}
+table.stkt{border-collapse:collapse;font-size:.85rem}
+table.stkt th,table.stkt td{padding:.25rem .3rem;border-bottom:1px dashed var(--line);text-align:left;white-space:nowrap}
+table.stkt th[scope=row]{font-weight:400;max-width:15rem;overflow:hidden;text-overflow:ellipsis}
+table.stkt thead th{font-size:.75rem;color:var(--muted);text-align:center;white-space:normal;min-width:4rem;max-width:5.5rem;vertical-align:bottom}
+table.stkt th[scope=row]{position:sticky;left:0;background:var(--surface);z-index:1}
+@media (max-width:700px){table.stkt th[scope=row]{max-width:7.5rem;white-space:normal;font-size:.8rem}}
+table.stkt input{width:3.6rem;padding:.3rem .35rem;text-align:center;font:inherit}
+table.stkt input.zero{border-color:var(--red);color:var(--red);font-weight:700}
 .erow{display:grid;grid-template-columns:minmax(0,1.3fr) 7rem minmax(0,1.7fr) auto;gap:.6rem;align-items:end;padding:.7rem 0;border-bottom:1px dashed var(--line)}
 @media (max-width:700px){.erow{grid-template-columns:minmax(0,1fr) 6.5rem}.erow .note-f{grid-column:1/-1}.erow .rm{grid-column:1/-1;justify-self:start}}
 .price-in{position:relative}
@@ -159,6 +171,7 @@ table.rt tfoot td{font-weight:700;border-bottom:0}
     <button role="tab" aria-selected="false" data-tab="messages" type="button">Messages <span class="count" id="msgCount" hidden></span></button>
     <button role="tab" aria-selected="false" data-tab="sales" type="button">Sales</button>
     <button role="tab" aria-selected="false" data-tab="prices" type="button">Prices</button>
+    <button role="tab" aria-selected="false" data-tab="stock" type="button">Stock</button>
     <button role="tab" aria-selected="false" data-tab="content" type="button">Site text</button>
     <button role="tab" aria-selected="false" data-tab="photos" type="button">Photos</button>
   </div>
@@ -210,6 +223,13 @@ table.rt tfoot td{font-weight:700;border-bottom:0}
     <div class="savebar"><button class="btn" type="button" id="savePrices">Save prices</button><span class="sub" style="margin:0" id="pricesMsg"></span></div>
   </div>
 
+  <div class="wrap" id="tab-stock" hidden>
+    <h1>Stock</h1><p class="sub">Type how many you have of each size and color. Every paid order takes its items off. When a count reaches 0, that size and color shows "sold out, special order" in the shop and customers can still order it (allow 2 weeks). Leave a box empty to not track it; it works just like before. To restock, type the new number and save.</p>
+    <div class="tabs" id="stcats" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.6rem"></div>
+    <div id="stockRows"></div>
+    <div class="savebar"><button class="btn" type="button" id="saveStock">Save stock</button><span class="sub" style="margin:0" id="stockMsg"></span></div>
+  </div>
+
   <div class="wrap" id="tab-content" hidden>
     <h1>Site text</h1><p class="sub">Edit the words on the shop. Leave the announcement empty to hide the red bar.</p>
     <form class="content-form" id="contentForm"></form>
@@ -254,7 +274,7 @@ let tt; function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=fal
 /* tabs */
 document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x===b));
-  ["orders","messages","sales","prices","content","photos"].forEach(t => $("#tab-"+t).hidden = t !== b.dataset.tab);
+  ["orders","messages","sales","prices","stock","content","photos"].forEach(t => $("#tab-"+t).hidden = t !== b.dataset.tab);
 });
 
 /* orders */
@@ -508,6 +528,34 @@ $("#addAddon").onclick = () => { D.addons.push({ id: "x"+Date.now(), name: "New 
 document.getElementById("tab-prices").addEventListener("click", e => { const b = e.target.closest("[data-pcat]"); if(!b) return; pcat = b.dataset.pcat; renderPrices(); });
 $("#savePrices").onclick = () => { save("Prices saved"); $("#pricesMsg").textContent = ""; };
 
+/* stock */
+let stcat = "masks", stDirty = new Map();
+function renderStock(){
+  const st = BH.stock();
+  $("#stcats").innerHTML = D.categories.map(c => `<button type="button" class="btn small ${c.id===stcat?"":"ghost"}" data-stcat="${c.id}">${esc(c.short)}</button>`).join("");
+  const cell = (pid, k) => { const d = stDirty.has(pid+"\n"+k) ? stDirty.get(pid+"\n"+k) : ((st[pid]||{})[k] ?? null);
+    return `<input inputmode="numeric" aria-label="Count" data-pid="${esc(pid)}" data-k="${esc(k)}" value="${d===null?"":d}" class="${d===0?"zero":""}">`; };
+  $("#stockRows").innerHTML = D.products.filter(p => p.cat === stcat && !p.gift).map(p => {
+    const sz = (p.sizes||[]).map(x => BH.opt(x).name), co = (p.colors||[]).map(x => BH.opt(x).name), m = st[p.id] || {};
+    const n = Object.keys(m).length, out = Object.values(m).filter(v => v <= 0).length;
+    let t;
+    if(sz.length && co.length) t = `<thead><tr><th></th>${sz.map(z => `<th scope="col">${esc(z)}</th>`).join("")}</tr></thead><tbody>${co.map(c => `<tr><th scope="row" title="${esc(c)}">${esc(c)}</th>${sz.map(z => `<td>${cell(p.id, BH.stockKey(z,c))}</td>`).join("")}</tr>`).join("")}</tbody>`;
+    else if(sz.length || co.length) t = `<tbody>${(sz.length ? sz : co).map(v => `<tr><th scope="row" title="${esc(v)}">${esc(v)}</th><td>${cell(p.id, sz.length ? BH.stockKey(v,"") : BH.stockKey("",v))}</td></tr>`).join("")}</tbody>`;
+    else t = `<tbody><tr><th scope="row">In stock</th><td>${cell(p.id, "|")}</td></tr></tbody>`;
+    return `<details class="stk"${n?" open":""}><summary>${esc(p.name)}${p.hidden?" (hidden)":""}<small>${n ? `${n} tracked${out?`, ${out} sold out`:""}` : "not tracked"}</small></summary><div class="stkwrap"><table class="stkt">${t}</table></div></details>`;
+  }).join("") || `<p class="sub">No products in this category.</p>`;
+}
+$("#tab-stock").addEventListener("click", e => { const b = e.target.closest("[data-stcat]"); if(!b) return; stcat = b.dataset.stcat; renderStock(); });
+$("#stockRows").addEventListener("input", e => { const t = e.target; if(!t.dataset.pid) return;
+  const v = t.value.trim(), n = v === "" ? null : Math.max(0, parseInt(v, 10) || 0);
+  stDirty.set(t.dataset.pid+"\n"+t.dataset.k, n); t.classList.toggle("zero", n === 0); $("#stockMsg").textContent = "Unsaved changes"; });
+$("#saveStock").onclick = () => { if(!stDirty.size){ toast("Nothing to save"); return; }
+  const set = [...stDirty].map(([k, v]) => { const [pid, key] = k.split("\n"); return [pid, key, v]; });
+  $("#saveStock").disabled = true;
+  BH.saveStock(set).then(() => { stDirty.clear(); $("#stockMsg").textContent = ""; renderStock(); toast("Stock saved"); })
+    .catch(e => { $("#stockMsg").textContent = "Couldn't save: " + (e && e.message || "try again"); })
+    .finally(() => { $("#saveStock").disabled = false; }); };
+
 /* content */
 const FIELDS = [["announcement","Announcement bar",2],["heroTitle","Main headline",1],["heroText","Welcome text",3],["heroSmall","Small text under the welcome",2],["quote","Brand statement",2],["aboutTitle","About heading",1],["aboutText","About Kate",5],["wholesale","Wholesale line",2],["turnaround","Stock and special order note",3],["shippingText","Shipping",4],["email","Contact email",1],["phone","Phone",1],["address","Return address",3],["facebook","Facebook page link",1],["instagram","Instagram link",1],["returnsPolicy","Return policy",6],["warranty","Warranty",6]];
 function renderContent(){
@@ -683,7 +731,7 @@ $("#ecwidCopy").onclick = async () => { const b = $("#ecwidCopy"), m = $("#ecwid
     m.textContent = r.failed.length ? `Done. ${r.done} of ${r.total} copied. ${r.failed.length} couldn't be reached.` : `Done. All ${r.total} photos are copied.`; }
   catch(e){ m.textContent = "Stopped: " + e.message; } b.disabled = false; };
 if(BH.liveAdmin){ $("#reset").hidden = true; $("#ecwidBox").hidden = false; $("#signinBar").hidden = true; $("#logout").hidden = false; }
-function renderAll(){ renderMessages(); renderDiscounts(); renderFaq(); renderOrders(); setPreset(preset || "month"); renderPrices(); renderContent(); renderPhotos(); }
+function renderAll(){ renderMessages(); renderDiscounts(); renderFaq(); renderOrders(); setPreset(preset || "month"); renderPrices(); renderStock(); renderContent(); renderPhotos(); }
 BH.saveOrders(orders);
 renderAll();
 </script>

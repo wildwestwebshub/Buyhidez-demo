@@ -234,6 +234,7 @@ header.top .brand img{height:52px;border-radius:6px}
 .chip i.sw{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.25);flex:none}
 .chip em{font-style:normal;color:var(--red-deep);font-weight:800}
 .chip.so span{border-style:dashed}
+.chip .stk{font-style:normal;font-size:.78em;color:var(--muted)}
 .picked{font-size:.85rem;color:var(--muted);margin-top:.4rem}
 .add{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}
 .add .btn{flex:1}
@@ -652,7 +653,28 @@ function renderOpts(){
     <p class="small-note">Use a flexible tape all the way around the chest, in a vertical line just behind the front legs, over the withers. <a href="#sizing" data-chart>How to measure</a></p><p class="picked" id="fitHint" hidden></p></div>`;
   if(p.oneOff) h += `<p class="fitline">One of a kind. We only have this exact size and color.</p>`;
   if(p.freeShip) h += `<p class="fitline">Ships Free to 48 States!</p>`;
-  $("#pmOpts").innerHTML = h; showSuitFit();
+  h += `<p class="picked stockline" id="stockLine" hidden></p>`;
+  $("#pmOpts").innerHTML = h; showSuitFit(); markStock();
+}
+/* stock counts (set in admin): a sold-out size/color stays buyable as a special order */
+const pickSize = () => S.p.sizes && S.size !== null ? BH.opt(S.p.sizes[S.size]).name : "";
+const pickColor = () => S.p.colors && S.color !== null ? BH.opt(S.p.colors[S.color]).name : "";
+function markStock(){
+  const p = S.p, mark = (group, list, nameOf) => document.querySelectorAll(`#pmOpts input[name=${group}]`).forEach(inp => {
+    const lab = inp.closest(".chip"), n = nameOf(BH.opt(list[Number(inp.value)]).name);
+    lab.querySelector(".stk")?.remove();
+    const base = BH.special(BH.opt(list[Number(inp.value)]).name);
+    lab.classList.toggle("so", n === null ? base : n <= 0);
+    if(n !== null && n <= 0) lab.querySelector("span").insertAdjacentHTML("beforeend", ` <em class="stk">(sold out, special order)</em>`);
+  });
+  if(p.colors && (!p.sizes || S.size !== null)) mark("color", p.colors, c => BH.stockOf(p.id, pickSize(), c));
+  else if(p.colors) mark("color", p.colors, () => null);
+  if(p.sizes && !p.colors) mark("size", p.sizes, z => BH.stockOf(p.id, z, ""));
+  const el = $("#stockLine"); if(!el) return;
+  const ready = (!p.sizes || S.size !== null) && (!p.colors || S.color !== null), n = ready ? BH.stockOf(p.id, pickSize(), pickColor()) : null;
+  el.hidden = n === null;
+  if(n !== null) el.innerHTML = n <= 0 ? "<b>Sold out</b> in this choice right now. You can still order it: we'll special order it from Hidez Australia, allow 2 weeks."
+    : S.qty > n ? `<b>Only ${n} in stock.</b> The other ${S.qty - n} will be special ordered from Hidez Australia, allow 2 weeks.` : "<b>In stock</b> and ready to ship.";
 }
 const isSuitPick = () => !!(S.p.suitFit && S.size !== null && (S.p.chart === "suit" || /suit/i.test(BH.opt(S.p.sizes[S.size]).name)));
 function showSuitFit(){ const b = $("#suitFit"); if(b) b.hidden = !isSuitPick(); }
@@ -694,12 +716,12 @@ $("#pmForm").addEventListener("change", e => { const t = e.target;
   if(t.name === "extra") S.extra = Number(t.value);
   if(t.name === "cut") S.cut = Number(t.value);
   if(t.name === "unitG") S.unitG = t.value;
-  showSuitFit(); fitHint();
+  showSuitFit(); fitHint(); markStock();
   $("#pmErr").hidden = true; updatePrice(); });
 $("#pmForm").addEventListener("input", e => { if(e.target.dataset.f !== undefined) S.fields[e.target.dataset.f] = e.target.value; if(e.target.id === "girth"){ S.girth = e.target.value; fitHint(); } });
 $("#pmForm").addEventListener("click", e => { if(e.target.closest("[data-chart]")){ e.preventDefault(); closeProduct(); $("#sizing").scrollIntoView({behavior:"smooth"}); } });
-$("#qMinus").onclick = () => { S.qty = Math.max(1, S.qty-1); updatePrice(); };
-$("#qPlus").onclick = () => { S.qty = Math.min(20, S.qty+1); updatePrice(); };
+$("#qMinus").onclick = () => { S.qty = Math.max(1, S.qty-1); updatePrice(); markStock(); };
+$("#qPlus").onclick = () => { S.qty = Math.min(20, S.qty+1); updatePrice(); markStock(); };
 $("#pmClose").onclick = closeProduct;
 $("#pmShare").onclick = () => { const u = location.origin + (prodUrl(S.p) || "/?p=" + S.p.id);
   const done = () => { $("#pmShare").textContent = "Link copied: " + u; };
@@ -716,7 +738,8 @@ $("#pmForm").addEventListener("submit", e => {
   cart.push({ key: Date.now()+"", pid: p.id, product: p.name, img: p.photos[0]||"", freeShip: !!p.freeShip, gift: !!p.gift,
     size: p.sizes ? BH.opt(p.sizes[S.size]).name : "", color: p.colors ? BH.opt(p.colors[S.color]).name : "", extra: p.extra ? p.extra.values[S.extra] : "",
     details: [...(p.fields||[]).map((f,i) => S.fields[i] ? `${f.label.replace(/\s*\(.*$/,"").replace(/[?:]+$/,"")}: ${S.fields[i]}` : "").filter(Boolean),
-      ...(isSuitPick() ? [`Suit cut: ${["Standard fit","Midsize fit","Max size fit"][S.cut]}`, `Heart girth: ${parseFloat(S.girth)} ${S.unitG}`] : [])],
+      ...(isSuitPick() ? [`Suit cut: ${["Standard fit","Midsize fit","Max size fit"][S.cut]}`, `Heart girth: ${parseFloat(S.girth)} ${S.unitG}`] : []),
+      ...[BH.stockNote(BH.stockOf(p.id, pickSize(), pickColor()), S.qty)].filter(Boolean)],
     notes: $("#pmNotes").value.trim(), qty: S.qty, unit: unit() });
   saveCart(); renderCart(); closeProduct(); toast("Added to cart");
 });
