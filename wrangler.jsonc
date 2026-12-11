@@ -1,0 +1,21 @@
+{
+  // DEMO copy of the Dream Big Hidez shop, for showing prospective clients.
+  // Its own database and photo bucket: never point these at the real shop's "buyhidez" D1 or R2.
+  "name": "buyhidez-demo",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./site",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": true
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "buyhidez-demo", "database_id": "ff6f3512-1052-47aa-b9d8-5cb6b6576676" }],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "buyhidez-demo-photos" }],
+  // Shareable demo admin password (not a secret; this is a demo with made-up data).
+  "vars": { "DEMO": "1", "ADMIN_PASSWORD": "HidezDemo2026" },
+  // Reset to sample data every night at 2 AM Central (08:00 UTC).
+  "triggers": { "crons": ["0 8 * * *"] }
+}

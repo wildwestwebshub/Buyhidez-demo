@@ -1,0 +1,50 @@
+html,body{overflow-x:clip}
+/* Dream Big Hidez: red, black and white, with a hint of seafoam green.
+   Horseshoes are the recurring mark (bullets and the faint section pattern). */
+:root{
+  --red:#C8102E; --red-deep:#9E0B22; --red-soft:#FBE8EB; --black:#141414; --sea:#7FD1BF; --sea-deep:#2F8F7B; --sea-soft:#E7F6F2;
+  --bg:#FFFFFF; --surface:#FFFFFF; --ink:#1A1A1A; --muted:#5B5F63; --line:#E3E3E3; --btn:#141414; --btn-ink:#FFFFFF;
+  --ok:#2E7D4F; --warn:#9A6B00; --info:#2F6A9A; --new:#C8102E;
+  /* older names the admin page still uses */
+  --blue:var(--red); --sky:var(--sea-soft); --sky-deep:var(--sea); --sky-band:#D6F0E9; --overlay:rgba(255,255,255,.86);
+  --daisy:var(--red); --daisy-deep:var(--red-deep); --daisy-soft:var(--red-soft); --petal:#fff; --petal-edge:#ccc;
+  --head:"Oswald", "Arial Narrow", Impact, system-ui, sans-serif;
+  --body:"Mulish", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r:10px; color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+.shoe-print,.daisy-print{background-color:#f7f6f4;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.09'/%3E%3C/svg%3E")}
+.s-bul{display:inline-block;width:.5em;height:.5em;flex:none;background:var(--red);border-radius:2px;margin-right:.5em;vertical-align:.12em}
+.s-bul.y{background:var(--sea-deep)}
+.logo-img{filter:none}
+html{scroll-padding-top:90px}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--body);margin:0}
+h1,h2,h3,h4{font-family:var(--head);font-weight:600;line-height:1.15;text-wrap:balance;margin:0;letter-spacing:.02em;text-transform:uppercase}
+p{margin:0}
+img{max-width:100%;display:block}
+a{color:var(--blue)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1160px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font-family:var(--head);font-size:.8rem;letter-spacing:.16em;text-transform:uppercase;color:var(--blue);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;border:0;border-radius:999px;padding:.75em 1.3em;background:var(--btn);color:var(--btn-ink);font-weight:700;cursor:pointer;text-decoration:none;font-family:var(--body)}
+.btn:hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.soft{background:var(--sky);color:var(--ink)}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.btn.small{padding:.45em .9em;font-size:.88rem}
+.field{display:flex;flex-direction:column;gap:.3rem;font-size:.88rem;color:var(--muted);font-weight:600}
+.field input,.field textarea,.field select{background:var(--surface);border:1.5px solid var(--line);border-radius:8px;padding:.6em .75em;color:var(--ink);width:100%;font-weight:400}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--blue);outline:none}
+.money{font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 1.2rem);background:var(--ink);color:var(--bg);padding:.7rem 1.2rem;border-radius:999px;z-index:60;font-weight:600;max-width:calc(100% - 32px);text-align:center}
+.pill{display:inline-block;padding:.15em .7em;border-radius:999px;font-size:.78rem;font-weight:700;white-space:nowrap;border:1.5px solid currentColor}
+.pill.New{color:var(--new)} .pill.In-progress{color:var(--warn)} .pill.Shipped{color:var(--info)} .pill.Fulfilled{color:var(--ok)}
+table.chart{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;background:var(--surface)}
+table.chart th,table.chart td{padding:.5em .6em;text-align:center;border-bottom:1px solid var(--line)}
+table.chart thead th{font-family:var(--head);color:var(--blue);font-size:1rem}
+table.chart tbody th{text-align:left;font-family:var(--head);font-weight:600}
+table.chart td.hl,table.chart th.hl{background:var(--daisy-soft)}
+.scroll-x{overflow-x:auto;border-radius:var(--r);border:1.5px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
